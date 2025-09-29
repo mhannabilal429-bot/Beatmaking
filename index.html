@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Beatmaker Pro — Full</title>
+
+  <!-- Tone.js, Wav encoder, LameJS -->
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.8.39/build/Tone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/wav-encoder@1.3.0/dist/wav-encoder.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lamejs/lame.min.js"></script>
+
+  <style>
+    :root { --bg:#0f1720; --panel:#0b1220; --accent:#f59e0b; --muted:#94a3b8; }
+    body { font-family: Inter, system-ui, Arial; margin:0; background:var(--bg); color:#e6eef6; }
+    .wrap { max-width:1200px; margin:24px auto; padding:20px; }
+    h1 { margin:0 0 12px 0; font-size:22px; color:var(--accent); }
+    .top { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    .panel { background:var(--panel); padding:12px; border-radius:10px; box-shadow:0 6px 20px rgba(2,6,23,0.6); }
+    .controls { display:flex; gap:8px; align-items:center; }
+    input[type=number] { width:90px; padding:6px; border-radius:6px; border:1px solid #152231; background:#071022; color:#e6eef6; }
+    button { background: #ef8a07; color:#071022; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:600; }
+    button.secondary { background:transparent; color:var(--muted); border:1px solid #17323f; }
+    .grid-wrap { display:flex; gap:18px; margin-top:14px; flex-wrap:wrap; }
+    .grid { padding:8px; border-radius:8px; background:#071826; }
+    table { border-collapse:separate; border-spacing:6px; margin:8px; }
+    td { width:34px; height:34px; background:#0e2534; border-radius:6px; cursor:pointer; transition:all .12s; }
+    td.active { background:#10b981; box-shadow:0 6px 18px rgba(16,185,129,0.12); transform:translateY(-2px); }
+    td.label { width:120px; background:transparent; color:var(--accent); text-align:right; font-weight:700; padding-right:8px; cursor:default; }
+    .col-head { text-align:center; color:var(--muted); font-size:12px; }
+    .mixer, .effects, .synth-controls { margin-top:12px; display:flex; flex-direction:column; gap:8px; }
+    .track { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+    .track .name { width:120px; text-align:right; color:var(--accent); font-weight:700; }
+    .track input[type=range] { width:240px; }
+    .synth-grid { margin-top:8px; overflow:auto; }
+    .synth-options { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    textarea { width:100%; height:90px; background:#051423; color:#a7c7d6; border:1px solid #0f2a38; padding:8px; border-radius:8px; resize:vertical; }
+    footer { margin-top:18px; color:var(--muted); font-size:13px; text-align:center; }
+    @media (max-width:900px){ .top{flex-direction:column; align-items:stretch} .grid-wrap{flex-direction:column} td{width:28px;height:28px} .track input[type=range]{width:160px} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Beatmaker Pro — كامل (Drums + Synth + Mixer + Effects + Export)</h1>
+
+    <div class="top">
+      <div class="panel controls">
+        <label style="margin-left:8px">⚡ BPM:</label>
+        <input id="bpm" type="number" value="120" min="60" max="240" />
+        <button id="playBtn">▶ تشغيل</button>
+        <button id="stopBtn" class="secondary">⏹ إيقاف</button>
+        <button id="saveBtn" class="secondary">💾 حفظ</button>
+        <button id="loadBtn" class="secondary">📂 تحميل</button>
+      </div>
+
+      <div class="panel controls">
+        <button id="exportWavBtn">⬇ WAV</button>
+        <button id="exportMp3Btn">⬇ MP3</button>
+      </div>
+
+      <div class="panel controls" style="margin-left:auto">
+        <label style="margin-left:8px">مفتاح:</label>
+        <select id="keySelect">
+          <option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option>
+          <option value="G">G</option><option value="A">A</option><option value="B">B</option>
+        </select>
+        <label style="margin-left:8px">مقياس:</label>
+        <select id="scaleSelect"><option value="major">Major</option><option value="minor">Minor</option></select>
+      </div>
+    </div>
+
+    <div class="grid-wrap">
+      <!-- DRUM GRID -->
+      <div class="grid panel" style="min-width:520px">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>Drum Grid (Loop)</strong>
+          <div style="color:var(--muted); font-size:13px">اضغط على الخانة لتفعيل</div>
+        </div>
+
+        <div id="drumGridContainer"></div>
+        <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+          <label style="min-width:80px">خطوات:</label>
+          <select id="stepsSelect"><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option></select>
+          <label style="margin-left:8px">التحكم:</label>
+          <button id="clearDrums" class="secondary">مسح</button>
+        </div>
+      </div>
+
+      <!-- SYNTH GRID -->
+      <div class="grid panel" style="min-width:520px">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>Melody Grid (Synth)</strong>
+          <div style="color:var(--muted); font-size:13px">اختَر نوع الصوت، أوكتاف، واضغط على المربعات</div>
+        </div>
+
+        <div class="synth-controls">
+          <div class="synth-options">
+            <label>نوع الصوت:</label>
+            <select id="synthType">
+              <option value="sine">Basic (Sine)</option>
+              <option value="fm">FM Synth</option>
+              <option value="pluck">Pluck</option>
+            </select>
+
+            <label>Octave:</label>
+            <input id="synthOctave" type="number" value="4" min="2" max="6" style="width:70px" />
+
+            <label>Duration (s):</label>
+            <input id="noteDur" type="number" value="0.25" step="0.05" min="0.05" style="width:80px" />
+          </div>
+
+          <div class="synth-grid panel" id="synthGridContainer"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Mixer + Effects -->
+    <div style="display:flex; gap:14px; margin-top:14px; flex-wrap:wrap;">
+      <div class="panel" style="flex:1; min-width:320px">
+        <strong>Mixer (Volume / Pan)</strong>
+        <div id="mixer"></div>
+      </div>
+
+      <div class="panel" style="flex:1; min-width:320px">
+        <strong>Effects</strong>
+        <div class="effects">
+          <div class="track"><span style="width:100px; text-align:right; color:var(--accent)">Reverb</span> Mix <input id="reverbMix" type="range" min="0" max="1" step="0.01" value="0.25" /></div>
+          <div class="track"><span style="width:100px; text-align:right; color:var(--accent)">Delay</span> Mix <input id="delayMix" type="range" min="0" max="1" step="0.01" value="0.18" /></div>
+          <div class="track"><span style="width:100px; text-align:right; color:var(--accent)">Distortion</span> Amount <input id="distMix" type="range" min="0" max="0.9" step="0.01" value="0.00" /></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <textarea id="patternData" placeholder="ستظهر بيانات الحفظ هنا (يمكن لصقها لإعادة تحميل)"></textarea>
+    </div>
+
+    <footer>
+      ملاحظة: لأول تشغيل صوتي في متصفح حديث ستحتاج للنقر على زر تشغيل بسبب سياسة Autoplay. التصدير يتم عبر عملية Offline rendering (قد يستغرق ثواني حسب طول الباترن).
+    </footer>
+  </div>
+
+<script>
+/* ============================
+   إعداد البيانات و الأصوات
+   ============================ */
+
+const drumSamples = {
+  Kick: "https://tonejs.github.io/audio/drum-samples/breakbeat/kick.mp3",
+  Snare: "https://tonejs.github.io/audio/drum-samples/breakbeat/snare.mp3",
+  HiHat: "https://tonejs.github.io/audio/drum-samples/breakbeat/hihat.mp3",
+  Clap: "https://tonejs.github.io/audio/drum-samples/breakbeat/clap.mp3",
+  Perc: "https://tonejs.github.io/audio/drum-samples/CR78/tamb.mp3",
+  FX: "https://tonejs.github.io/audio/drum-samples/CR78/cowbell.mp3"
+};
+
+const drumNames = Object.keys(drumSamples);
+
+// Default synth scale (C major)
+const scaleNotes = ["C","D","E","F","G","A","B"];
+// We'll generate note names per octave
+
+// State
+let steps = Number(document.getElementById('stepsSelect').value) || 16;
+let bpmInput = document.getElementById('bpm');
+let patternDrums = [];      // [drumIndex][step] boolean
+let patternSynth = [];      // [noteIndex][step] boolean
+let synthNotes = [];        // list of note names for synth rows
+let synthRows = 8;          // number of melodic rows (notes)
+let synthTypeSelect = document.getElementById('synthType');
+let synthOctaveInput = document.getElementById('synthOctave');
+let noteDurInput = document.getElementById('noteDur');
+
+// Tone nodes: for live playback we build nodes that route through effects & mixer
+const globalReverb = new Tone.Reverb({ decay: 3, wet: 0.25 }).toDestination();
+const globalDelay = new Tone.FeedbackDelay("8n", 0.4);
+globalDelay.wet.value = 0.18;
+const globalDistortion = new Tone.Distortion(0.0);
+globalDistortion.wet.value = 0;
+globalReverb.connect(globalDelay);
+globalDelay.connect(globalDistortion);
+globalDistortion.toDestination();
+
+// Drum players and mixer nodes
+const drumPanVol = {};
+const drumPlayers = {};
+drumNames.forEach(name => {
+  const p = new Tone.Player(drumSamples[name]);
+  const pv = new Tone.PanVol(0, 0).connect(globalReverb);
+  p.connect(pv);
+  drumPanVol[name] = pv;
+  drumPlayers[name] = p;
+});
+
+// Synth live player: we'll use PolySynth or other depending on selection
+let synthNode = createSynthByType(synthTypeSelect.value);
+
+// Mixer nodes for synth as a channel
+const synthPanVol = new Tone.PanVol(0, 0).connect(globalReverb);
+
+/* ============================
+   UI: build grids (drums & synth)
+   ============================ */
+
+const drumGridContainer = document.getElementById('drumGridContainer');
+const synthGridContainer = document.getElementById('synthGridContainer');
+const mixerDiv = document.getElementById('mixer');
+const patternDataTA = document.getElementById('patternData');
+
+// helper to create drums table
+function buildDrumGrid() {
+  drumGridContainer.innerHTML = "";
+  const table = document.createElement('table');
+  const headerRow = document.createElement('tr');
+  headerRow.appendChild(tdLabel('')); // empty top-left
+  for (let i=0;i<steps;i++){
+    const th = document.createElement('td');
+    th.className='col-head';
+    th.textContent = (i+1);
+    headerRow.appendChild(th);
+  }
+  table.appendChild(headerRow);
+
+  patternDrums = [];
+  for (let r=0;r<drumNames.length;r++){
+    const tr = document.createElement('tr');
+    tr.appendChild(tdLabel(drumNames[r]));
+    patternDrums[r] = [];
+    for (let c=0;c<steps;c++){
+      const cell = document.createElement('td');
+      cell.onclick = () => {
+        cell.classList.toggle('active');
+        patternDrums[r][c] = cell.classList.contains('active');
+      };
+      patternDrums[r][c] = false;
+      tr.appendChild(cell);
+    }
+    table.appendChild(tr);
+  }
+  drumGridContainer.appendChild(table);
+}
+
+// helper to create synth grid
+function buildSynthGrid(){
+  synthGridContainer.innerHTML = "";
+  // generate note list for rows based on octave and scale
+  const octave = Number(synthOctaveInput.value) || 4;
+  // choose 1 octave window + one extra note => synthRows rows
+  // We'll pick sequential notes from scale starting at keySelect
+  const key = document.getElementById('keySelect').value;
+  const scaleType = document.getElementById('scaleSelect').value; // for now not used complexly
+  // Build a simple diatonic scale starting at selected key
+  const rootIndex = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].indexOf(key);
+  // We'll map row notes to chromatic sequence around given octave for simplicity
+  synthNotes = [];
+  // we want synthRows notes ascending
+  const chromatic = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  // find start chromatic index for chosen key
+  let startIdx = chromatic.indexOf(key);
+  if (startIdx < 0) startIdx = 0;
+  for (let i=0;i<synthRows;i++){
+    const idx = (startIdx + i) % 12;
+    const octShift = octave + Math.floor((startIdx + i)/12);
+    synthNotes.push(chromatic[idx]+octShift);
+  }
+
+  const table = document.createElement('table');
+  const headerRow = document.createElement('tr');
+  headerRow.appendChild(tdLabel('')); // top-left
+  for (let i=0;i<steps;i++){
+    const th = document.createElement('td');
+    th.className='col-head';
+    th.textContent = (i+1);
+    headerRow.appendChild(th);
+  }
+  table.appendChild(headerRow);
+
+  patternSynth = [];
+  for (let r=0;r<synthRows;r++){
+    const tr = document.createElement('tr');
+    tr.appendChild(tdLabel(synthNotes[r]));
+    patternSynth[r] = [];
+    for (let c=0;c<steps;c++){
+      const cell = document.createElement('td');
+      cell.onclick = () => {
+        cell.classList.toggle('active');
+        patternSynth[r][c] = cell.classList.contains('active');
+      };
+      patternSynth[r][c] = false;
+      tr.appendChild(cell);
+    }
+    table.appendChild(tr);
+  }
+  synthGridContainer.appendChild(table);
+}
+
+// small helper to create a label TD cell
+function tdLabel(text){
+  const td = document.createElement('td');
+  td.className='label';
+  td.textContent = text;
+  return td;
+}
+
+/* ============================
+   Mixer UI
+   ============================ */
+
+function buildMixerUI(){
+  mixerDiv.innerHTML = "";
+  // add rows for each drum channel
+  drumNames.forEach(name => {
+    const div = document.createElement('div');
+    div.className = 'track panel';
+    div.style.padding = '8px';
+    div.innerHTML = `<div class="name" style="width:120px; text-align:right; color:var(--accent)">${name}</div>
+      Volume <input type="range" min="-60" max="0" value="0" step="1" data-inst="${name}" class="vol">
+      Pan <input type="range" min="-1" max="1" value="0" step="0.05" data-inst="${name}" class="pan">`;
+    mixerDiv.appendChild(div);
+  });
+
+  // synth channel
+  const div = document.createElement('div');
+  div.className='track panel';
+  div.style.padding='8px';
+  div.innerHTML = `<div class="name" style="width:120px; text-align:right; color:var(--accent)">Melody</div>
+    Volume <input type="range" min="-60" max="0" value="0" step="1" data-inst="synth" class="vol">
+    Pan <input type="range" min="-1" max="1" value="0" step="0.05" data-inst="synth" class="pan">`;
+  mixerDiv.appendChild(div);
+
+  // attach events
+  mixerDiv.querySelectorAll('.vol').forEach(el=>{
+    el.addEventListener('input', (e)=>{
+      const inst = e.target.dataset.inst;
+      const v = Number(e.target.value);
+      if (inst === 'synth') synthPanVol.volume.value = v;
+      else drumPanVol[inst].volume.value = v;
+    });
+  });
+  mixerDiv.querySelectorAll('.pan').forEach(el=>{
+    el.addEventListener('input', (e)=>{
+      const inst = e.target.dataset.inst;
+      const v = Number(e.target.value);
+      if (inst === 'synth') synthPanVol.pan.value = v;
+      else drumPanVol[inst].pan.value = v;
+    });
+  });
+}
+
+/* ============================
+   Sequencer / Transport logic
+   ============================ */
+
+let seqIndex = 0;
+let loopTone; // Tone.Loop
+
+function startTransport(){
+  // create or recreate synth node for live playback depending on type
+  synthNode && synthNode.dispose && synthNode.dispose();
+  synthNode = createSynthByType(synthTypeSelect.value);
+  synthNode.connect(synthPanVol); // connect to synth channel -> effects -> destination
+
+  Tone.Transport.bpm.value = Number(bpmInput.value);
+  seqIndex = 0;
+
+  if (loopTone) loopTone.stop();
+
+  loopTone = new Tone.Loop((time) => {
+    // drums
+    for (let r=0;r<drumNames.length;r++){
+      if (patternDrums[r] && patternDrums[r][seqIndex]) {
+        // retrigger player
+        // create fresh player.start(time) call - players objects are preloaded
+        drumPlayers[drumNames[r]].start(time);
+      }
+    }
+    // synth notes
+    for (let r=0;r<patternSynth.length;r++){
+      if (patternSynth[r] && patternSynth[r][seqIndex]) {
+        const note = synthNotes[r];
+        const dur = Number(noteDurInput.value) || 0.25;
+        // synthNode may be PolySynth or FM etc - use triggerAttackRelease
+        if (synthNode.triggerAttackRelease) synthNode.triggerAttackRelease(note, dur, time);
+        else if (synthNode.envelope) { /* fallback */ }
+      }
+    }
+    seqIndex = (seqIndex + 1) % steps;
+  }, "16n");
+
+  loopTone.start(0);
+  Tone.Transport.start();
+}
+
+function stopTransport(){
+  Tone.Transport.stop();
+  if (loopTone) loopTone.stop();
+  seqIndex = 0;
+}
+
+/* ============================
+   Synth factory (different types)
+   ============================ */
+function createSynthByType(type){
+  if (type === 'sine') {
+    // PolySynth of simple synths
+    const poly = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.01, decay: 0.1, sustain: 0.6, release: 0.3 }
+    });
+    return poly;
+  } else if (type === 'fm') {
+    const poly = new Tone.PolySynth(Tone.FMSynth, {
+      harmonicity: 2,
+      modulationIndex: 3,
+      envelope: { attack:0.02, decay:0.3, sustain:0.4, release:0.4 }
+    });
+    return poly;
+  } else if (type === 'pluck') {
+    const poly = new Tone.PolySynth(Tone.PluckSynth, {
+      dampening: 2000,
+      resonance: 0.9
+    });
+    return poly;
+  } else {
+    return createSynthByType('sine');
+  }
+}
+
+/* ============================
+   Offline rendering + export
+   ============================ */
+
+async function renderAudioOffline(){
+  // Build an offline graph mirroring current mixer/effects settings
+  const durationInBars = (steps / 4); // 4/4 measure length in bars (one loop length)
+  const bpm = Number(bpmInput.value);
+  const durationSeconds = durationInBars * (60 / bpm) *  (1); // one loop length
+  // Use Tone.Offline to render complete buffer
+  const buffer = await Tone.Offline(async ({ transport }) => {
+    // local effects with same parameters
+    const localReverb = new Tone.Reverb({ decay: 3, wet: Number(document.getElementById('reverbMix').value) }).toDestination();
+    const localDelay = new Tone.FeedbackDelay("8n", 0.4);
+    localDelay.wet.value = Number(document.getElementById('delayMix').value);
+    const localDist = new Tone.Distortion(Number(document.getElementById('distMix').value));
+    localReverb.connect(localDelay);
+    localDelay.connect(localDist);
+    localDist.toDestination();
+
+    // local drum players & panvols
+    const localDrumPlayers = {};
+    const localDrumPanVol = {};
+    drumNames.forEach(name => {
+      const lp = new Tone.Player(drumSamples[name]).connect(new Tone.PanVol(0, 0).connect(localReverb));
+      const pv = new Tone.PanVol(0,0);
+      pv.pan.value = drumPanVol[name].pan.value;
+      pv.volume.value = drumPanVol[name].volume.value;
+      lp.disconnect();
+      lp.connect(pv);
+      pv.connect(localReverb);
+      localDrumPlayers[name] = lp;
+      localDrumPanVol[name] = pv;
+    });
+
+    // local synth
+    const localSynth = createSynthByType(synthTypeSelect.value);
+    const localSynthPanVol = new Tone.PanVol(synthPanVol.pan.value, synthPanVol.volume.value).connect(localReverb);
+    localSynth.connect(localSynthPanVol);
+
+    // schedule pattern
+    let idx = 0;
+    new Tone.Loop((time) => {
+      // drums
+      for (let r=0;r<drumNames.length;r++){
+        if (patternDrums[r] && patternDrums[r][idx]) {
+          localDrumPlayers[drumNames[r]].start(time);
+        }
+      }
+      // synth
+      for (let r=0;r<patternSynth.length;r++){
+        if (patternSynth[r] && patternSynth[r][idx]) {
+          const note = synthNotes[r];
+          const dur = Number(noteDurInput.value) || 0.25;
+          localSynth.triggerAttackRelease(note, dur, time);
+        }
+      }
+      idx = (idx + 1) % steps;
+    }, "16n").start(0);
+
+    transport.bpm.value = bpm;
+    transport.start();
+  }, durationSeconds);
+
+  return buffer;
+}
+
+async function exportWav(){
+  try {
+    const buffer = await renderAudioOffline();
+    const wavData = await WavEncoder.encode({
+      sampleRate: buffer.sampleRate,
+      channelData: [buffer.getChannelData(0), buffer.numberOfChannels>1 ? buffer.getChannelData(1) : buffer.getChannelData(0)]
+    });
+    const blob = new Blob([wavData], { type: "audio/wav" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'beat.wav'; a.click();
+  } catch (e) {
+    alert('خطأ في التصدير: ' + e.message);
+    console.error(e);
+  }
+}
+
+async function exportMp3(){
+  try {
+    const buffer = await renderAudioOffline();
+    const left = buffer.getChannelData(0);
+    const right = buffer.numberOfChannels>1 ? buffer.getChannelData(1) : left;
+    const mp3encoder = new lamejs.Mp3Encoder(2, buffer.sampleRate, 128);
+    const blockSize = 1152;
+    const mp3Data = [];
+    for (let i=0;i<left.length;i+=blockSize){
+      const leftChunk = left.subarray(i, i+blockSize);
+      const rightChunk = right.subarray(i, i+blockSize);
+      const mp3buf = mp3encoder.encodeBuffer(leftChunk, rightChunk);
+      if (mp3buf.length>0) mp3Data.push(mp3buf);
+    }
+    const end = mp3encoder.flush();
+    if (end.length>0) mp3Data.push(end);
+    const blob = new Blob(mp3Data, { type: 'audio/mp3' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download='beat.mp3'; a.click();
+  } catch (e) {
+    alert('خطأ في تصدير MP3: ' + e.message);
+    console.error(e);
+  }
+}
+
+/* ============================
+   Save / Load pattern (JSON)
+   ============================ */
+function savePattern(){
+  const data = {
+    bpm: Number(bpmInput.value),
+    steps,
+    drums: patternDrums,
+    synth: patternSynth,
+    synthNotes,
+    synthType: synthTypeSelect.value,
+    synthOctave: Number(synthOctaveInput.value),
+    noteDur: Number(noteDurInput.value),
+    mixer: {
+      drums: drumNames.map(n => ({ pan: drumPanVol[n].pan.value, vol: drumPanVol[n].volume.value })),
+      synth: { pan: synthPanVol.pan.value, vol: synthPanVol.volume.value }
+    },
+    effects: {
+      reverb: Number(document.getElementById('reverbMix').value),
+      delay: Number(document.getElementById('delayMix').value),
+      dist: Number(document.getElementById('distMix').value)
+    },
+    key: document.getElementById('keySelect').value,
+    scale: document.getElementById('scaleSelect').value
+  };
+  const json = JSON.stringify(data);
+  patternDataTA.value = json;
+}
+
+function loadPattern(){
+  try {
+    const data = JSON.parse(patternDataTA.value);
+    if (!data) throw new Error('لا توجد بيانات');
+    bpmInput.value = data.bpm || bpmInput.value;
+    steps = Number(data.steps) || steps;
+    // apply drum pattern (ensure rebuild grid with steps)
+    document.getElementById('stepsSelect').value = steps;
+    buildAll();
+    // apply drums
+    if (data.drums && Array.isArray(data.drums)) {
+      patternDrums = data.drums;
+      // update UI
+      const drumTable = drumGridContainer.querySelector('table');
+      if (drumTable) {
+        for (let r=0;r<patternDrums.length;r++){
+          for (let c=0;c<patternDrums[r].length;c++){
+            const cell = drumTable.rows[r+1].cells[c+1];
+            cell.classList.toggle('active', !!patternDrums[r][c]);
+          }
+        }
+      }
+    }
+    // synth
+    if (data.synthNotes) {
+      document.getElementById('keySelect').value = data.key || document.getElementById('keySelect').value;
+      document.getElementById('scaleSelect').value = data.scale || document.getElementById('scaleSelect').value;
+      synthTypeSelect.value = data.synthType || synthTypeSelect.value;
+      synthOctaveInput.value = data.synthOctave || synthOctaveInput.value;
+      noteDurInput.value = data.noteDur || noteDurInput.value;
+    }
+    if (data.synth && Array.isArray(data.synth)) {
+      patternSynth = data.synth;
+      const synthTable = synthGridContainer.querySelector('table');
+      if (synthTable) {
+        for (let r=0;r<patternSynth.length;r++){
+          for (let c=0;c<patternSynth[r].length;c++){
+            const cell = synthTable.rows[r+1].cells[c+1];
+            cell.classList.toggle('active', !!patternSynth[r][c]);
+          }
+        }
+      }
+    }
+    // mixer & effects
+    if (data.mixer) {
+      data.mixer.drums.forEach((d, idx) => {
+        const name = drumNames[idx];
+        if (name) {
+          drumPanVol[name].pan.value = d.pan; drumPanVol[name].volume.value = d.vol;
+        }
+      });
+      if (data.mixer.synth) { synthPanVol.pan.value = data.mixer.synth.pan; synthPanVol.volume.value = data.mixer.synth.vol; }
+      // update UI ranges
+      mixerDiv.querySelectorAll('input.vol').forEach(i=> {
+        const inst = i.dataset.inst;
+        if (inst === 'synth') i.value = synthPanVol.volume.value;
+        else i.value = drumPanVol[inst].volume.value;
+      });
+      mixerDiv.querySelectorAll('input.pan').forEach(i=> {
+        const inst = i.dataset.inst;
+        if (inst === 'synth') i.value = synthPanVol.pan.value;
+        else i.value = drumPanVol[inst].pan.value;
+      });
+    }
+    if (data.effects) {
+      document.getElementById('reverbMix').value = data.effects.reverb;
+      document.getElementById('delayMix').value = data.effects.delay;
+      document.getElementById('distMix').value = data.effects.dist;
+      globalReverb.wet.value = data.effects.reverb;
+      globalDelay.wet.value = data.effects.delay;
+      globalDistortion.distortion = data.effects.dist;
+      globalDistortion.wet.value = data.effects.dist>0?1:0;
+    }
+    alert('تم تحميل الباترن!');
+  } catch (e) {
+    alert('فشل في تحميل الباترن: ' + e.message);
+    console.error(e);
+  }
+}
+
+/* ============================
+   Small helpers & bindings
+   ============================ */
+
+function buildAll(){
+  steps = Number(document.getElementById('stepsSelect').value) || 16;
+  buildDrumGrid();
+  buildSynthGrid();
+  buildMixerUI();
+  // ensure synth node connect to live synth channel
+  synthNode = createSynthByType(synthTypeSelect.value);
+  synthNode.connect(synthPanVol);
+  // update effects UI to match actual nodes
+  document.getElementById('reverbMix').value = globalReverb.wet.value;
+  document.getElementById('delayMix').value = globalDelay.wet.value;
+  document.getElementById('distMix').value = globalDistortion.distortion;
+}
+
+document.getElementById('stepsSelect').addEventListener('change', ()=>{ buildAll(); });
+document.getElementById('synthType').addEventListener('change', ()=>{ buildAll(); });
+document.getElementById('synthOctave').addEventListener('change', ()=>{ buildAll(); });
+document.getElementById('keySelect').addEventListener('change', ()=>{ buildAll(); });
+document.getElementById('scaleSelect').addEventListener('change', ()=>{ buildAll(); });
+
+document.getElementById('clearDrums').addEventListener('click', ()=> {
+  buildDrumGrid();
+});
+
+document.getElementById('playBtn').addEventListener('click', async ()=> {
+  // resume audio context if needed
+  await Tone.start();
+  startTransport();
+});
+document.getElementById('stopBtn').addEventListener('click', ()=> stopTransport());
+document.getElementById('saveBtn').addEventListener('click', ()=> savePattern());
+document.getElementById('loadBtn').addEventListener('click', ()=> loadPattern());
+document.getElementById('exportWavBtn').addEventListener('click', ()=> exportWav());
+document.getElementById('exportMp3Btn').addEventListener('click', ()=> exportMp3());
+
+// effects controls
+document.getElementById('reverbMix').addEventListener('input', (e)=> { globalReverb.wet.value = Number(e.target.value); });
+document.getElementById('delayMix').addEventListener('input', (e)=> { globalDelay.wet.value = Number(e.target.value); });
+document.getElementById('distMix').addEventListener('input', (e)=> {
+  const v = Number(e.target.value);
+  globalDistortion.distortion = v;
+  globalDistortion.wet.value = v>0?1:0;
+});
+
+buildAll();
+
+/* ============================
+   نهاية الملف
+   ============================ */
+</script>
+</body>
+</html>
